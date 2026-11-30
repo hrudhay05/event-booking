@@ -156,7 +156,7 @@ textarea {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (display-mode: standalone) and (pointer: coarse) {
   .nav-links.desktop-only {
     display: none;
   }
