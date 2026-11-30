@@ -98,6 +98,14 @@ const AuthPage = () => {
                 type="button"
                 className="btn btn-outline"
                 style={{ flex: 1, padding: '7px 10px', fontSize: '0.82rem' }}
+                onClick={() => fillDemo('staff@eventbook.com')}
+              >
+                Staff
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ flex: 1, padding: '7px 10px', fontSize: '0.82rem' }}
                 onClick={() => fillDemo('admin@eventbook.com')}
               >
                 Admin

@@ -48,6 +48,14 @@ const seedData = async () => {
     isVerified: true
   });
 
+  await User.create({
+    username: 'checkin_staff',
+    email: 'staff@eventbook.com',
+    password: 'password123',
+    role: 'checkin_staff',
+    isVerified: true
+  });
+
   const sampleEvents = [
     {
       title: 'Neon Nights Live Concert',

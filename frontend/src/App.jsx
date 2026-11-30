@@ -9,12 +9,13 @@ import EventDetailsPage from './pages/EventDetailsPage';
 import UserDashboardPage from './pages/UserDashboardPage';
 import AuthPage from './pages/AuthPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import CheckInStaffPage from './pages/CheckInStaffPage';
 
-const ProtectedRoute = ({ children, adminOnly = false }) => {
+const ProtectedRoute = ({ children, allowedRoles = null }) => {
   const { user, loading } = useAuth();
   if (loading) return <div className="container page">Loading...</div>;
   if (!user) return <Navigate to="/auth" replace />;
-  if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/" replace />;
   return children;
 };
 
@@ -48,8 +49,16 @@ const App = () => (
               <Route
                 path="/admin"
                 element={
-                  <ProtectedRoute adminOnly>
+                  <ProtectedRoute allowedRoles={['admin']}>
                     <AdminDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/checkin"
+                element={
+                  <ProtectedRoute allowedRoles={['checkin_staff']}>
+                    <CheckInStaffPage />
                   </ProtectedRoute>
                 }
               />

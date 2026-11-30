@@ -10,6 +10,7 @@ const eventRoutes = require('./routes/eventRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const userRoutes = require('./routes/userRoutes');
+const checkinRoutes = require('./routes/checkinRoutes');
 const { razorpayWebhook } = require('./controllers/bookingController');
 const { securityHeaders, sanitizeInputs } = require('./middleware/security');
 const { startSeatLockCleaner } = require('./utils/seatLockCleaner');
@@ -96,6 +97,7 @@ app.use('/api/events', eventRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/user', userRoutes);
+app.use('/api', checkinRoutes);
 app.post('/api/payments/webhook', razorpayWebhook);
 
 // Health check endpoint for Render & Railway

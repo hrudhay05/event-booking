@@ -14,6 +14,7 @@ const eventRoutes = require('../routes/eventRoutes');
 const bookingRoutes = require('../routes/bookingRoutes');
 const adminRoutes = require('../routes/adminRoutes');
 const userRoutes = require('../routes/userRoutes');
+const checkinRoutes = require('../routes/checkinRoutes');
 const { razorpayWebhook } = require('../controllers/bookingController');
 const { securityHeaders, sanitizeInputs } = require('../middleware/security');
 
@@ -31,6 +32,7 @@ const buildTestApp = () => {
   app.use('/api/bookings', bookingRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/user', userRoutes);
+  app.use('/api', checkinRoutes);
   app.post('/api/payments/webhook', razorpayWebhook);
   app.get('/api/health', (_req, res) => res.status(200).json({ status: 'ok' }));
   app.use((err, _req, res, _next) => {
@@ -208,16 +210,61 @@ const run = async () => {
     const booking = verifyRes.data.booking;
     assert(booking.qrToken, 'QR token generated');
 
-    const checkIn1 = await reqJson(baseUrl, '/api/bookings/check-in', {
+    const staffLogin = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'staff@eventbook.com', password: 'password123' }
+    });
+    assert.strictEqual(staffLogin.status, 200);
+    const staffToken = staffLogin.data.token;
+
+    // Staff blocked from admin routes
+    const staffAsAdmin = await reqJson(baseUrl, '/api/admin/overview', { token: staffToken });
+    assert.strictEqual(staffAsAdmin.status, 403);
+
+    // User blocked from validate & checkin
+    const userValidate = await reqJson(baseUrl, '/api/tickets/validate', {
+      method: 'POST',
+      token: userToken,
+      body: { qrToken: booking.qrToken }
+    });
+    assert.strictEqual(userValidate.status, 403);
+
+    // Admin can validate (read-only)
+    const adminValidate = await reqJson(baseUrl, '/api/tickets/validate', {
       method: 'POST',
       token: adminToken,
       body: { qrToken: booking.qrToken }
     });
-    assert.strictEqual(checkIn1.status, 200);
+    assert.strictEqual(adminValidate.status, 200);
+    assert.strictEqual(adminValidate.data.validationStatus, 'VALID TICKET');
+    assert.strictEqual(adminValidate.data.booking.isCheckedIn, false);
 
-    const checkIn2 = await reqJson(baseUrl, '/api/bookings/check-in', {
+    // Admin strictly blocked from check-in execution
+    const adminCheckIn1 = await reqJson(baseUrl, '/api/checkin/confirm', {
       method: 'POST',
       token: adminToken,
+      body: { qrToken: booking.qrToken }
+    });
+    assert.strictEqual(adminCheckIn1.status, 403);
+
+    const adminCheckIn2 = await reqJson(baseUrl, '/api/bookings/check-in', {
+      method: 'POST',
+      token: adminToken,
+      body: { qrToken: booking.qrToken }
+    });
+    assert.strictEqual(adminCheckIn2.status, 403);
+
+    // Check-In Staff can validate and confirm check-in once
+    const checkIn1 = await reqJson(baseUrl, '/api/checkin/confirm', {
+      method: 'POST',
+      token: staffToken,
+      body: { qrToken: booking.qrToken }
+    });
+    assert.strictEqual(checkIn1.status, 200);
+
+    const checkIn2 = await reqJson(baseUrl, '/api/checkin/confirm', {
+      method: 'POST',
+      token: staffToken,
       body: { qrToken: booking.qrToken }
     });
     assert.strictEqual(checkIn2.status, 409);
@@ -227,7 +274,7 @@ const run = async () => {
       token: winnerToken
     });
     assert.strictEqual(cancelRes.status, 200);
-    pass('Order, Payment, QR Ticket, Duplicate Check-In Block & Cancel');
+    pass('Role separation (Admin validate-only, Staff check-in, Duplicate 409) & Cancel');
 
     // 9. Webhook Signature Validation
     const badWebhook = await reqJson(baseUrl, '/api/payments/webhook', {

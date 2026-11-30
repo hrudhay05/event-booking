@@ -307,7 +307,7 @@ const updateAdminUser = async (req, res, next) => {
     const { isActive, role } = req.body;
     const updates = {};
     if (isActive !== undefined) updates.isActive = Boolean(isActive);
-    if (role && ['user', 'admin'].includes(role)) updates.role = role;
+    if (role && ['user', 'admin', 'checkin_staff'].includes(role)) updates.role = role;
 
     const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true });
     if (!user) return res.status(404).json({ message: 'User not found' });

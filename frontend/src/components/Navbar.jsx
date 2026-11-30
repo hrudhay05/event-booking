@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Ticket, Calendar, ShieldCheck, LogOut, LogIn, Sun, Moon, Bell } from 'lucide-react';
+import { Ticket, Calendar, ShieldCheck, LogOut, LogIn, Sun, Moon, Bell, QrCode } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
@@ -89,6 +89,15 @@ const Navbar = () => {
                 className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               >
                 <ShieldCheck size={16} /> Admin
+              </NavLink>
+            )}
+
+            {user?.role === 'checkin_staff' && (
+              <NavLink
+                to="/checkin"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              >
+                <QrCode size={16} /> Check-In
               </NavLink>
             )}
 
@@ -210,6 +219,12 @@ const Navbar = () => {
           <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
             <ShieldCheck size={18} />
             <span>Admin</span>
+          </NavLink>
+        )}
+        {user?.role === 'checkin_staff' && (
+          <NavLink to="/checkin" className={({ isActive }) => (isActive ? 'active' : '')}>
+            <QrCode size={18} />
+            <span>Check-In</span>
           </NavLink>
         )}
         <button type="button" onClick={toggleTheme}>

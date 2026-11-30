@@ -37,7 +37,6 @@ const protect = async (req, res, next) => {
 
 /**
  * Restricts route access to users with the `admin` role.
- * Must be used after `protect`.
  */
 const adminOnly = (req, res, next) => {
   if (!req.user || req.user.role !== 'admin') {
@@ -46,4 +45,16 @@ const adminOnly = (req, res, next) => {
   next();
 };
 
-module.exports = { protect, adminOnly };
+/**
+ * Restricts route access to any of the specified roles.
+ */
+const authorizeRoles = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({
+      message: `Access denied: requires role [${roles.join(', ')}]`
+    });
+  }
+  next();
+};
+
+module.exports = { protect, adminOnly, authorizeRoles };

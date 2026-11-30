@@ -10,7 +10,7 @@ const TABS = [
   { id: 'bookings', label: 'Bookings & Payments' },
   { id: 'users', label: 'Users' },
   { id: 'coupons', label: 'Coupons' },
-  { id: 'checkin', label: 'QR Check-In' },
+  { id: 'checkin', label: 'Ticket Validation' },
   { id: 'support', label: 'Support & Logs' }
 ];
 
@@ -33,9 +33,11 @@ const AdminDashboardPage = () => {
   const [paymentFilter, setPaymentFilter] = useState('');
   const [userSearch, setUserSearch] = useState('');
 
-  // QR Check-In
+  // Ticket Validation (Read-Only for Admin)
   const [qrToken, setQrToken] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [validationResult, setValidationResult] = useState(null);
+  const [checkInHistory, setCheckInHistory] = useState([]);
   const scannerRef = useRef(null);
 
   // Forms
@@ -86,7 +88,7 @@ const AdminDashboardPage = () => {
 
   const loadAll = async () => {
     try {
-      const [ov, pc, ev, bk, us, cp, sp, lg] = await Promise.all([
+      const [ov, pc, ev, bk, us, cp, sp, lg, ch] = await Promise.all([
         apiRequest('/api/admin/overview'),
         apiRequest('/api/admin/promo-cards'),
         apiRequest('/api/admin/events'),
@@ -94,7 +96,8 @@ const AdminDashboardPage = () => {
         apiRequest('/api/admin/users'),
         apiRequest('/api/bookings/promo'),
         apiRequest('/api/admin/support'),
-        apiRequest('/api/admin/audit-logs')
+        apiRequest('/api/admin/audit-logs'),
+        apiRequest('/api/checkin/history')
       ]);
       setOverview(ov);
       setPromoCards(pc.cards || []);
@@ -104,6 +107,7 @@ const AdminDashboardPage = () => {
       setPromos(cp.promos || []);
       setSupportTickets(sp.tickets || []);
       setAuditLogs(lg.logs || []);
+      setCheckInHistory(ch.history || []);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -127,23 +131,14 @@ const AdminDashboardPage = () => {
     setScanning(false);
   };
 
-  const submitCheckInToken = async (rawValue) => {
-    let tokenToCheck = rawValue.trim();
+  const submitValidateToken = async (rawValue) => {
     try {
-      const parsed = JSON.parse(tokenToCheck);
-      if (parsed.token) tokenToCheck = parsed.token;
-    } catch {
-      // raw string
-    }
-
-    try {
-      const res = await apiRequest('/api/bookings/check-in', {
+      const res = await apiRequest('/api/tickets/validate', {
         method: 'POST',
-        body: JSON.stringify({ qrToken: tokenToCheck })
+        body: JSON.stringify({ qrToken: rawValue })
       });
-      showToast(`Checked in ${res.booking.user?.username} (${res.booking.event?.title})`, 'success');
-      setQrToken('');
-      loadAll();
+      setValidationResult(res);
+      setQrToken(res.booking?.qrToken || rawValue);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -156,7 +151,7 @@ const AdminDashboardPage = () => {
       setScanning(true);
       const onSuccess = async (decoded) => {
         await stopCamera();
-        await submitCheckInToken(decoded);
+        await submitValidateToken(decoded);
       };
       try {
         await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 220, height: 220 } }, onSuccess);
@@ -360,8 +355,7 @@ const AdminDashboardPage = () => {
     }
   };
 
-  const handleToggleUserRole = async (u) => {
-    const nextRole = u.role === 'admin' ? 'user' : 'admin';
+  const handleChangeUserRole = async (u, nextRole) => {
     try {
       await apiRequest(`/api/admin/users/${u._id}`, {
         method: 'PATCH',
@@ -790,7 +784,16 @@ const AdminDashboardPage = () => {
                     <td style={{ padding: 8 }}>{u.isActive !== false ? 'Active' : 'Deactivated'}</td>
                     <td style={{ padding: 8, display: 'flex', gap: 6 }}>
                       <button type="button" className="btn btn-outline" style={{ padding: '5px 9px', fontSize: '0.78rem' }} onClick={() => handleViewUser(u._id)}>Profile</button>
-                      <button type="button" className="btn btn-outline" style={{ padding: '5px 9px', fontSize: '0.78rem' }} onClick={() => handleToggleUserRole(u)}>Toggle Role</button>
+                      <select
+                        className="input"
+                        style={{ width: 130, padding: '4px 8px', fontSize: '0.78rem' }}
+                        value={u.role}
+                        onChange={(e) => handleChangeUserRole(u, e.target.value)}
+                      >
+                        <option value="user">user</option>
+                        <option value="checkin_staff">checkin_staff</option>
+                        <option value="admin">admin</option>
+                      </select>
                       <button type="button" className="btn btn-danger" style={{ padding: '5px 9px', fontSize: '0.78rem' }} onClick={() => handleToggleUserActive(u)}>{u.isActive !== false ? 'Deactivate' : 'Activate'}</button>
                     </td>
                   </tr>
@@ -856,18 +859,73 @@ const AdminDashboardPage = () => {
         </div>
       )}
 
-      {/* TAB 7: QR CHECK-IN */}
+      {/* TAB 7: TICKET VALIDATION (READ-ONLY) */}
       {tab === 'checkin' && (
-        <div className="card" style={{ padding: 22, maxWidth: 500 }}>
-          <h3 style={{ marginBottom: 14 }}>Venue QR Check-In</h3>
-          <form onSubmit={(e) => { e.preventDefault(); submitCheckInToken(qrToken); }} style={{ display: 'grid', gap: 10 }}>
-            <input className="input" placeholder="Paste Ticket Code (EB-...)" value={qrToken} onChange={(e) => setQrToken(e.target.value)} required />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Validate &amp; Check In</button>
-              <button type="button" className="btn btn-outline" onClick={scanning ? stopCamera : startCameraScan}>{scanning ? 'Stop Camera' : 'Scan QR'}</button>
+        <div style={{ display: 'grid', gap: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+            <div className="card" style={{ padding: 22 }}>
+              <h3 style={{ marginBottom: 6 }}>Ticket Validation (Read-Only)</h3>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 14 }}>
+                Admins can verify ticket validity only. Physical check-in is restricted to Check-In Staff.
+              </p>
+              <form onSubmit={(e) => { e.preventDefault(); submitValidateToken(qrToken); }} style={{ display: 'grid', gap: 10 }}>
+                <input className="input" placeholder="Paste Ticket Code (EB-...)" value={qrToken} onChange={(e) => setQrToken(e.target.value)} required />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Validate Ticket</button>
+                  <button type="button" className="btn btn-outline" onClick={scanning ? stopCamera : startCameraScan}>{scanning ? 'Stop Camera' : 'Scan QR'}</button>
+                </div>
+              </form>
+              <div id="qr-reader" style={{ display: scanning ? 'block' : 'none', width: '100%', marginTop: 12, borderRadius: 10, overflow: 'hidden' }} />
             </div>
-          </form>
-          <div id="qr-reader" style={{ display: scanning ? 'block' : 'none', width: '100%', marginTop: 12, borderRadius: 10, overflow: 'hidden' }} />
+
+            <div className="card" style={{ padding: 22 }}>
+              <h3 style={{ marginBottom: 14 }}>Validation Details</h3>
+              {!validationResult ? (
+                <p style={{ color: 'var(--text-muted)' }}>Scan or enter a ticket code to inspect its validity.</p>
+              ) : (
+                <div style={{ display: 'grid', gap: 6, fontSize: '0.88rem' }}>
+                  <span className={`badge ${validationResult.validationStatus === 'VALID TICKET' ? 'badge-success' : 'badge-danger'}`} style={{ width: 'fit-content', marginBottom: 6 }}>
+                    {validationResult.validationStatus}
+                  </span>
+                  {validationResult.booking && (
+                    <>
+                      <div><strong>Booking ID:</strong> <code>{validationResult.booking._id}</code></div>
+                      <div><strong>Customer:</strong> {validationResult.booking.user?.username} ({validationResult.booking.user?.email})</div>
+                      <div><strong>Event:</strong> {validationResult.booking.event?.title}</div>
+                      <div><strong>Payment:</strong> {validationResult.booking.paymentStatus} (₹{validationResult.booking.totalAmount})</div>
+                      <div><strong>Checked In:</strong> {validationResult.booking.isCheckedIn ? `Yes (${new Date(validationResult.booking.checkedInAt).toLocaleString()})` : 'No'}</div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: 22, overflowX: 'auto' }}>
+            <h3 style={{ marginBottom: 12 }}>Check-In History ({checkInHistory.length})</h3>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
+                  <th style={{ padding: 8 }}>Ticket</th>
+                  <th style={{ padding: 8 }}>Customer</th>
+                  <th style={{ padding: 8 }}>Event</th>
+                  <th style={{ padding: 8 }}>Staff</th>
+                  <th style={{ padding: 8 }}>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checkInHistory.map((h) => (
+                  <tr key={h._id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: 8 }}><code>{h.qrToken}</code></td>
+                    <td style={{ padding: 8 }}>{h.user?.username}</td>
+                    <td style={{ padding: 8 }}>{h.event?.title}</td>
+                    <td style={{ padding: 8 }}>{h.checkedInBy?.username || '—'}</td>
+                    <td style={{ padding: 8 }}>{h.checkedInAt ? new Date(h.checkedInAt).toLocaleString() : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

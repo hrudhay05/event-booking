@@ -13,7 +13,7 @@ const {
   getPromoCodes,
   getPublicOffers
 } = require('../controllers/bookingController');
-const { protect, adminOnly } = require('../middleware/auth');
+const { protect, adminOnly, authorizeRoles } = require('../middleware/auth');
 const { bookingLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
@@ -27,8 +27,8 @@ router.get('/my', protect, getMyBookings);
 router.post('/:id/cancel', protect, cancelBooking);
 router.post('/waitlist/:eventId', protect, joinWaitlist);
 
-// Admin check-in, analytics & promo codes
-router.post('/check-in', protect, adminOnly, checkInTicket);
+// Check-in strictly restricted to checkin_staff; analytics & promos to admin
+router.post('/check-in', protect, authorizeRoles('checkin_staff'), checkInTicket);
 router.get('/analytics', protect, adminOnly, getAdminAnalytics);
 router.post('/promo', protect, adminOnly, createPromoCode);
 router.get('/promo', protect, adminOnly, getPromoCodes);
